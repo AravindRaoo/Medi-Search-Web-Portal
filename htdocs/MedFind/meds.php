@@ -1,0 +1,106 @@
+<?php
+    session_start();
+    require_once "db.php";
+    if (!isset($_SESSION['status']) || !isset($_SESSION['uname'])) {
+        header('Location: login.php');
+        return;
+    }
+    else {
+        if ((isset($_COOKIE['lat']) && isset($_COOKIE['long']))) {
+            $_SESSION['lat'] = $_COOKIE['lat'];
+            $_SESSION['long'] = $_COOKIE['long'];
+            unset($_COOKIE['lat']);
+            unset($_COOKIE['long']);
+        }
+    }
+?>
+
+<!DOCTYPE html>
+<html lang="en">
+    <head>
+    <meta charset="UTF-8">
+    <meta http-equiv="X-UA-Compatible" content="IE=edge">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <link rel="stylesheet" href="static/css/style.css">
+    <link rel="stylesheet" href="static/css/nav.css">
+    <link rel="icon" type="image/x-icon" href="static/imgs/favicon.ico">
+    <title>MedFind: Medicines</title>
+</head>
+<body onload="getLocation()">
+    <!-- Header of the Page!! -->
+    <?php require_once "nav.html"; ?>
+    
+    <!-- Body Section -->
+    <section>
+        <?php if (isset($_SESSION['lat']) && isset($_SESSION['long'])) { ?>
+            <div class="head flexbox">
+                <h1>Get Your Prescriptions Sorted</h1>
+                <form method="get" action="meds.php" class="get-med-form flexbox flexrow">
+                    <input type="text" class="get-med" name="med" placeholder="Enter medication name" required>
+                    <input type="submit" value="Search Nearby">
+                </form>
+            </div>
+            <?php
+                if (isset($_GET['med'])) {
+                    $med = $_GET['med'];
+                    $sql = "SELECT stock.stock_id AS stock_id, pharm.address AS address, stock.rate AS rate,stock.stock AS stock,pharm.contact AS contact, pharm.latitude AS lat1, pharm.longitude AS long1, pharm.name AS pharm, medicines.name AS med, salt.name AS salt, stock.stock AS count FROM stock JOIN salt JOIN medicines JOIN pharm ON salt.salt_id = medicines.salt_id AND pharm.pharm_id = stock.pharm_id AND medicines.med_id = stock.med_id WHERE medicines.name='$med' OR salt.name='$med'";
+                    
+                    $long1 = deg2rad($_SESSION['long']);
+                    $lat1 = deg2rad($_SESSION['lat']);
+                    $result = mysqli_query($conn, $sql);
+                    $count = 0;
+                    
+                    while ($row = mysqli_fetch_array($result)){
+                        $long2 = deg2rad($row['long1']);
+                        $lat2 = deg2rad($row['lat1']);
+                        
+                        //Haversine Formula
+                        $dlong = $long2 - $long1;
+                        $dlati = $lat2 - $lat1;
+                        $val = pow(sin($dlati/2),2)+cos($lat1)*cos($lat2)*pow(sin($dlong/2),2);
+                        $res = 2 * asin(sqrt($val));
+                        $radius = 3958.756;
+                        $distance = $res * $radius;
+            ?>
+            <div class="med-cards flexbox">
+                <div class="med-card">
+                    <h2><?= $row['pharm'] ?></h2>
+                    <p style="max-width:40ch;margin:20px 0 10px;"><?= $row['address'] ?></p>
+                    <p><b><?= round($distance,2) ?> kms</b></p>
+                    <div class="med-ord flexbox">
+                        <div class="med-det flexbox">
+                            <h3><?= $row['med'] ?></h3>
+                            <h2>₹<?= $row['rate'] ?></h2>
+                            <p><?= $row['stock']?> Pieces Available</p>
+                        </div>
+                        <form class="flexbox" method="post" action="order.php">
+                            <input type="hidden" name="med" value="<?= $row['med'] ?>">
+                            <input type="hidden" name="stock_id" value="<?= $row['stock_id'] ?>">
+                            <label for="quant">Qty:</label>
+                            <input type="number" name="stock" id="quant" value="1" class="quant" min="0" max ="<?= $row['stock']?>" required>
+                            <input type="submit" value="Order" class="sub">
+                        </form>
+                    </div>
+                </div>
+            </div>
+            <?php   $count++;
+                    }
+                    if($count == 0) {
+            ?>
+                        <div class="site-save">
+                            <h2>OOPS! <?php echo $med;?> not available!!</h2>
+                        </div>
+            <?php   }}}
+                
+                else {
+            ?>
+            <div class="head ref flexbox">
+                <h1>OOPS! Medico is unable to detect your location</h1>
+                <h2>Allow location access from your browser settings and Refresh the page</h2>
+                <button class="ref" onclick="location.reload()">Refresh</button>
+            </div>
+        <?php } ?>
+    </section>
+    <script src="location.js"></script>
+</body>
+</html>
